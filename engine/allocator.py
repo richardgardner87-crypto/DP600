@@ -1,6 +1,24 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import pandas as pd
 from engine.rules import check_compliance, load_compliance_rules, COUNTRIES, worst_status, status_priority
+
+# ── Rolling demo dates ─────────────────────────────────────────────────────────
+# The mock inventory in iherb.stock is a snapshot generated "as of" this date
+# (the last day of the simulated sales window in data/generate_normalized_data.py).
+# The database keeps snapshot dates; every read shifts them forward by the days
+# elapsed since then, so the demo always looks like it was generated today.
+# Think of it like storing UTC and converting to local time on read.
+DATA_AS_OF = date(2026, 6, 6)
+
+
+def date_shift_days(as_of: date | None = None) -> int:
+    """Days to add to stored (snapshot) dates to present them as of today."""
+    return max(0, ((as_of or date.today()) - DATA_AS_OF).days)
+
+
+def to_snapshot_date(d: date, as_of: date | None = None) -> date:
+    """Convert a real-world date to snapshot time before writing it to iherb.stock."""
+    return d - timedelta(days=date_shift_days(as_of))
 
 
 def _all_flagged(results: dict, ingredients: str) -> str:
@@ -11,7 +29,7 @@ def _all_flagged(results: dict, ingredients: str) -> str:
     return ", ".join(sorted(flagged)) if flagged else "—"
 
 
-def load_inventory() -> pd.DataFrame:
+def load_inventory(as_of: date | None = None) -> pd.DataFrame:
     from engine.db import query_df
     df = query_df("""
         SELECT
@@ -24,8 +42,8 @@ def load_inventory() -> pd.DataFrame:
             p.ingredients,
             p.halal_certified,
             p.country_of_origin,
-            s.manufacture_date,
-            s.expiry_date,
+            s.manufacture_date + %(shift_days)s  AS manufacture_date,
+            s.expiry_date      + %(shift_days)s  AS expiry_date,
             s.total_shelf_life_days,
             s.qty_initial,
             s.unit_cost_usd,
@@ -38,7 +56,7 @@ def load_inventory() -> pd.DataFrame:
             FROM iherb.sales_events
             GROUP BY batch_id
         ) sold ON s.batch_id = sold.batch_id
-    """)
+    """, {"shift_days": date_shift_days(as_of)})
     df["expiry_date"]      = pd.to_datetime(df["expiry_date"]).dt.date
     df["manufacture_date"] = pd.to_datetime(df["manufacture_date"]).dt.date
     return df

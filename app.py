@@ -9,7 +9,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
-from engine.allocator import build_report, expiry_timeline, load_inventory, run_compliance, value_at_risk
+from engine.allocator import build_report, expiry_timeline, load_inventory, run_compliance, to_snapshot_date, value_at_risk
 from datetime import timedelta
 
 from engine.rules import (
@@ -1239,7 +1239,8 @@ All of these approaches have trade-offs between cost and effectiveness.
         _db_exec(
             """INSERT INTO iherb.stock (batch_id, product_id, manufacture_date, expiry_date, total_shelf_life_days, qty_initial, unit_cost_usd)
                VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-            (new_batch_id, new_product_id, str(manufacture_date), str(expiry_date), shelf_days, qty, unit_cost),
+            # Stored in snapshot time; load_inventory() shifts it back to today on read
+            (new_batch_id, new_product_id, str(to_snapshot_date(manufacture_date)), str(to_snapshot_date(expiry_date)), shelf_days, qty, unit_cost),
         )
         st.cache_data.clear()
         st.success(f"Added **{new_product_id}** — {sel['name']} to inventory.")
