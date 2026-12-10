@@ -12,19 +12,35 @@ import psycopg2.extras
 from sqlalchemy import create_engine, text
 
 
-@lru_cache(maxsize=1)
-def _engine():
-    url = os.getenv("DATABASE_URL", "")
-    if not url:
-        raise ValueError("DATABASE_URL not set")
-    return create_engine(url)
-
-
-def _url() -> str:
-    url = os.getenv("DATABASE_URL", "")
+def _raw_url() -> str:
+    url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         raise ValueError("DATABASE_URL not set")
     return url
+
+
+def _url() -> str:
+    """
+    Plain libpq URL for psycopg2.connect().
+
+    Strips any SQLAlchemy driver suffix ("postgresql+psycopg://",
+    "postgresql+psycopg2://") and normalises the legacy "postgres://"
+    scheme, so the same DATABASE_URL secret works for both code paths.
+    """
+    url = _raw_url()
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    base = scheme.split("+", 1)[0]
+    if base == "postgres":
+        base = "postgresql"
+    return f"{base}://{rest}"
+
+
+@lru_cache(maxsize=1)
+def _engine():
+    """SQLAlchemy engine pinned to psycopg2, the driver in requirements.txt."""
+    return create_engine(_url().replace("postgresql://", "postgresql+psycopg2://", 1))
 
 
 @contextmanager
