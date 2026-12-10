@@ -381,10 +381,8 @@ if page == "Introduction":
         "<p>Construction projects generate thousands of controlled documents. "
         "Cross-referencing deliverable registers against submission records by hand is "
         "slow, error-prone, and a poor use of document controllers' time.</p>"
-        "<p>This project demonstrates security-filtered document retrieval across a "
-        "construction project portfolio — showing how AI can answer questions about "
-        "project specifications while enforcing access boundaries between projects. "
-        "A project team member sees only their project; a programme manager sees all.</p>"
+        "<p>Currently mid project - demonstrates retention of RBAC rules from a "
+        "Sharepoint GraphQL query, awaiting implementation of completeness analysis</p>"
         "</div>",
         unsafe_allow_html=True,
     )
