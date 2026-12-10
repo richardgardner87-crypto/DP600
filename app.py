@@ -1557,22 +1557,27 @@ elif page == "Document Intelligence":
         with st.chat_message("assistant"):
             with st.spinner("Searching documents…"):
                 from engine.db import query_df as _db_qdf
-                import anthropic as _ant
-
                 # Retrieve relevant chunks
+                # plainto_tsquery ANDs every word, so a full question only matched a
+                # chunk containing all of them. Turn the & into | (match ANY word) and
+                # let ts_rank put chunks matching the most words first.
                 chunks_df = _db_qdf(
                     """
-                    SELECT doc_number, title, discipline, project_id, content,
-                           ts_rank(to_tsvector('english', content),
-                                   plainto_tsquery('english', %s)) AS rank
-                    FROM midp.document_chunks
-                    WHERE project_id = ANY(%s)
-                      AND to_tsvector('english', content)
-                          @@ plainto_tsquery('english', %s)
+                    WITH q AS (
+                        SELECT to_tsquery('english',
+                                   replace(plainto_tsquery('english', %s)::text, '&', '|')
+                               ) AS tsq
+                    )
+                    SELECT c.doc_number, c.title, c.discipline, c.project_id, c.content,
+                           ts_rank(to_tsvector('english', c.content), q.tsq) AS rank
+                    FROM midp.document_chunks c
+                    CROSS JOIN q
+                    WHERE c.project_id = ANY(%s)
+                      AND to_tsvector('english', c.content) @@ q.tsq
                     ORDER BY rank DESC
                     LIMIT 5
                     """,
-                    (question, allowed, question),
+                    (question, allowed),
                 )
 
                 if chunks_df.empty:
@@ -1595,7 +1600,8 @@ elif page == "Document Intelligence":
                         f"If the answer involves multiple projects, compare and contrast clearly. "
                         f"Be concise and specific — this is a professional construction context."
                     )
-                    _client = _ant.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+                    # TrackedClient logs token usage to finops.token_usage itself
+                    _client = _make_client("Document Intelligence")
                     response = _client.messages.create(
                         model="claude-sonnet-4-6",
                         max_tokens=1024,
@@ -1606,10 +1612,6 @@ elif page == "Document Intelligence":
                         }],
                     )
                     answer = response.content[0].text
-                    _log_tokens("Document Intelligence", "claude-sonnet-4-6", {
-                        "input_tokens": response.usage.input_tokens,
-                        "output_tokens": response.usage.output_tokens,
-                    })
 
             st.markdown(answer)
             if sources:
