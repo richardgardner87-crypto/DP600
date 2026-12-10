@@ -382,7 +382,7 @@ if page == "Introduction":
         "Cross-referencing deliverable registers against submission records by hand is "
         "slow, error-prone, and a poor use of document controllers' time.</p>"
         "<p>Currently mid project - demonstrates retention of RBAC rules from a "
-        "Sharepoint GraphQL query, awaiting implementation of completeness analysis</p>"
+        "Sharepoint Graph API query, awaiting implementation of completeness analysis</p>"
         "</div>",
         unsafe_allow_html=True,
     )
